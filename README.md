@@ -94,6 +94,6 @@ The workflow updates only the Metal plugin. To pick up a newer version of the wo
 
 ## For Metal maintainers
 
-- `.github/scripts/sync_metal_plugin.py` does the sync. Run its tests with `python3 -m unittest discover -s .github/scripts`. They need only Python 3.10 or later.
+- `.github/scripts/sync_metal_plugin.py` does the sync, with only the Python standard library.
 - In `getmetal/metal-plugin-org-mirror`, the workflow opens the update pull request but doesn't merge it, because the `getmetal` ruleset requires an approval. Approve and merge it to update the template's snapshot of the plugin.
 - Pin every action to a full commit SHA, as the `getmetal` organization requires.

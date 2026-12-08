@@ -256,7 +256,6 @@ def publish(
     changes: Changes,
     release_url: str,
     auto_merge: bool,
-    sleep=time.sleep,
 ) -> str:
     """Put the changes on a pull request and merge it if auto_merge. Returns the PR URL."""
     branch = f"{SYNC_BRANCH_PREFIX}{changes.new_version}"
@@ -318,7 +317,7 @@ def publish(
         details = gh.request("GET", f"/repos/{repo}/pulls/{pr['number']}")
         if details.get("mergeable") is not None:
             break
-        sleep(3)
+        time.sleep(3)
 
     method = merge_method(gh.request("GET", f"/repos/{repo}"))
     try:
@@ -357,7 +356,7 @@ def clone_release(tag: str, dest: Path) -> None:
     )
 
 
-def run(repo_root: Path, upstream_gh: GitHub, gh: GitHub, clone=clone_release) -> None:
+def run(repo_root: Path, upstream_gh: GitHub, gh: GitHub) -> None:
     repo = env("GITHUB_REPOSITORY")
     base = env("BASE_BRANCH")
     auto_merge = os.environ.get("AUTO_MERGE", "true").lower() != "false"
@@ -374,7 +373,7 @@ def run(repo_root: Path, upstream_gh: GitHub, gh: GitHub, clone=clone_release) -
 
     with tempfile.TemporaryDirectory() as temp:
         upstream = Path(temp) / "metal-plugins"
-        clone(tag, upstream)
+        clone_release(tag, upstream)
         changes = apply_release(upstream, repo_root, tag)
     print(
         f"Updating v{changes.old_version} -> v{changes.new_version}: "
