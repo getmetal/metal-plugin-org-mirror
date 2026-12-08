@@ -1,0 +1,20 @@
+{
+  "name": "metal",
+  "description": "Metal plugins for Claude",
+  "owner": {
+    "name": "Metal",
+    "url": "https://www.metal.ai"
+  },
+  "plugins": [
+    {
+      "name": "metal",
+      "source": "./plugins/metal",
+      "description": "Connects Metal's MCP server and adds skills for deal research, lists, dashboards, workflows, routines, tasks and your Metal skill library.",
+      "author": {
+        "name": "Metal",
+        "url": "https://www.metal.ai"
+      },
+      "category": "productivity"
+    }
+  ]
+}
