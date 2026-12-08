@@ -7,8 +7,8 @@ This template keeps your Claude Team or Enterprise organization on the latest ve
 - Your copy holds the Claude marketplace file, `.claude-plugin/marketplace.json`, and the Metal plugin, `plugins/metal/`, as of the latest Metal release when the template was last updated.
 - Once a day at 10:17 UTC, and whenever you run it by hand, the Sync Metal plugin workflow (`.github/workflows/sync-metal-plugin.yml`) checks for a newer release of `getmetal/metal-plugins`. When there is one, it opens a pull request that replaces the marketplace file and the plugin folder with that release's copies, including deleting files the release removed, and then merges it. When there isn't, it changes nothing.
 - Claude syncs your organization's marketplace when a pull request that bumps the plugin version is merged. A direct push to the default branch doesn't trigger a sync, so the workflow always goes through a pull request. A sync can take up to 30 minutes, and members get the new version on their next session or plugin refresh.
-- The workflow uses only the repository's built-in `GITHUB_TOKEN` and needs no secrets. Metal has no access to your GitHub organization. The workflow reads Metal's public releases, and every change it makes is a pull request you can review in your copy.
-- Its commits and merges are made through the GitHub API, so GitHub signs them, and a rule that requires signed commits doesn't block them.
+- The workflow uses only the repository's built-in `GITHUB_TOKEN` and needs no secrets. Metal has no access to your GitHub organization. The workflow reads Metal's public releases, and every change it makes is a pull request you can review in your copy. It merges each Metal release without waiting for a review; to review each one first, keep a required review (step 3).
+- Its commits and merges are made through the GitHub API, so GitHub signs them, and a rule that requires signed commits doesn't block them. It merges with a squash or a merge commit, never a rebase, because GitHub doesn't sign rebased commits.
 - Don't edit `.claude-plugin/marketplace.json` or `plugins/metal/` in your copy. The next update replaces them.
 
 ## Before you start
@@ -45,7 +45,7 @@ Check the repository's **Settings** > **Rules** > **Rulesets** and **Settings** 
 - require status checks to pass, because pull requests that a workflow opens don't start other workflows, so a required check never reports;
 - restrict who can merge in a way that excludes GitHub Actions.
 
-A rule that requires signed commits is fine.
+A rule that requires signed commits is fine. Keep squash merging or merge commits allowed under **Settings** > **General** > **Pull Requests**; both are on by default. The workflow doesn't rebase, so a repository that allows only rebase merging can't merge its pull requests.
 
 If you keep a required review, the workflow still opens each pull request, but the run fails and the pull request waits until someone approves and merges it. Merging it by hand triggers the sync in the same way.
 
@@ -68,7 +68,7 @@ The marketplace page shows **Last synced** once the first sync finishes. If it s
 
 ### 6. Add the Metal connector if you don't have it
 
-Claude doesn't add a plugin's connector for you. If **Organization settings** > **Connectors** doesn't already list Metal, add it there with the URL `https://mcp.metal.ai/mcp`. Each member then connects their own Metal account.
+Claude doesn't add a plugin's connector for you. If **Organization settings** > **Connectors** doesn't already list Metal, add it there with the `url` from `plugins/metal/.mcp.json` in your copy. Each member then connects their own Metal account.
 
 ### 7. Remove the Metal plugin you uploaded as a ZIP
 
@@ -86,7 +86,7 @@ After this, new Metal releases reach your members within about a day with nobody
 | What you see | What to do |
 |---|---|
 | The run fails with "GitHub Actions is not permitted to create or approve pull requests" | Turn on **Allow GitHub Actions to create and approve pull requests** (step 2). |
-| The run fails with "Could not merge ... It stays open" | A branch rule blocked the merge (step 3). Change the rule, or approve and merge the pull request by hand. |
+| The run fails with "Could not merge ... It stays open" | A branch rule blocked the merge, or the repository allows only rebase merging (step 3). Change the rule or setting, or approve and merge the pull request by hand. |
 | Claude shows an older version than the repository | Check **Last synced** on the marketplace page, and select **Re-sync** if it is behind. Members get the new version on their next session or plugin refresh. |
 | "Cannot access repository" in Claude | The Owner connecting the repository needs admin on it, and the Claude GitHub App needs access to it with **Webhooks (Read & Write)** approved. |
 

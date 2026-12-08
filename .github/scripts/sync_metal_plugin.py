@@ -35,7 +35,8 @@ from pathlib import Path
 UPSTREAM_REPO = "getmetal/metal-plugins"
 UPSTREAM_API = "https://api.github.com"
 UPSTREAM_CLONE_URL = f"https://github.com/{UPSTREAM_REPO}.git"
-TAG_PATTERN = re.compile(r"^metal--v(\d+)\.(\d+)\.(\d+)$")
+VERSION_PATTERN = r"(\d+)\.(\d+)\.(\d+)"
+TAG_PATTERN = re.compile(rf"metal--v{VERSION_PATTERN}")
 
 MARKETPLACE = ".claude-plugin/marketplace.json"
 PLUGIN_DIR = "plugins/metal"
@@ -52,7 +53,7 @@ class SyncError(Exception):
 
 
 def parse_version(text: str) -> tuple[int, int, int]:
-    match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", text)
+    match = re.fullmatch(VERSION_PATTERN, text)
     if not match:
         raise SyncError(f"{text!r} is not a version of the form X.Y.Z")
     return (int(match[1]), int(match[2]), int(match[3]))
@@ -65,20 +66,20 @@ def latest_release(releases: list[dict]) -> dict | None:
     for release in releases:
         if release.get("draft") or release.get("prerelease"):
             continue
-        match = TAG_PATTERN.match(release.get("tag_name", ""))
-        if not match:
+        try:
+            version = parse_version(tag_version(release.get("tag_name", "")))
+        except SyncError:
             continue
-        version = (int(match[1]), int(match[2]), int(match[3]))
         if best_version is None or version > best_version:
             best, best_version = release, version
     return best
 
 
 def tag_version(tag: str) -> str:
-    match = TAG_PATTERN.match(tag)
+    match = TAG_PATTERN.fullmatch(tag)
     if not match:
         raise SyncError(f"{tag!r} is not a metal--vX.Y.Z tag")
-    return f"{match[1]}.{match[2]}.{match[3]}"
+    return tag.removeprefix("metal--v")
 
 
 def read_version(root: Path) -> str:
@@ -211,14 +212,15 @@ class GitHub:
         return json.loads(payload) if payload else None
 
 
-def merge_method(repo_info: dict) -> str:
+def merge_method(repo_info: dict) -> str | None:
     # GitHub signs the commit it creates for a squash or merge commit, so both
-    # work with "require signed commits". Rebase merges are a last resort.
+    # work with "require signed commits". It doesn't sign rebased commits, so
+    # the workflow never rebases.
     if repo_info.get("allow_squash_merge", True):
         return "squash"
     if repo_info.get("allow_merge_commit"):
         return "merge"
-    return "rebase"
+    return None
 
 
 def find_ref(gh: GitHub, repo: str, branch: str) -> str | None:
@@ -281,7 +283,14 @@ def publish(
         else:
             gh.request("PATCH", f"/repos/{repo}/git/refs/heads/{branch}", {"sha": commit, "force": True})
 
-    open_prs = gh.request("GET", f"/repos/{repo}/pulls?state=open&base={base}&per_page=100")
+    open_prs = []
+    page = 1
+    while True:
+        batch = gh.request("GET", f"/repos/{repo}/pulls?state=open&base={base}&per_page=100&page={page}")
+        open_prs.extend(batch)
+        if len(batch) < 100:
+            break
+        page += 1
     pr = next((p for p in open_prs if p["head"]["ref"] == branch and head_repo(p) == repo), None)
     if pr is None:
         body = (
@@ -320,6 +329,12 @@ def publish(
         time.sleep(3)
 
     method = merge_method(gh.request("GET", f"/repos/{repo}"))
+    if method is None:
+        raise SyncError(
+            f"Could not merge {pr['html_url']}: the repository allows neither squash merging nor "
+            f"merge commits. It stays open: allow one of them in Settings > General > Pull Requests, "
+            f"or merge it by hand."
+        )
     try:
         gh.request(
             "PUT",
@@ -391,7 +406,14 @@ def main() -> int:
         # the token belongs to another host, so read anonymously.
         upstream_gh = GitHub(UPSTREAM_API, token if api_url.rstrip("/") == UPSTREAM_API else None)
         run(Path.cwd(), upstream_gh, GitHub(api_url, token))
-    except (SyncError, GitHubError, subprocess.CalledProcessError) as error:
+    except (
+        SyncError,
+        GitHubError,
+        subprocess.CalledProcessError,
+        urllib.error.URLError,
+        TimeoutError,
+        json.JSONDecodeError,
+    ) as error:
         print(f"::error::{error}")
         return 1
     return 0
